@@ -1,0 +1,436 @@
+/*
+ * A reading app first. The type is sized for holding a phone at arm's length,
+ * the palette is warm rather than clinical, and tap targets on scripture words
+ * stay large enough to hit without zooming.
+ */
+:root {
+  --bg: #fbf7f0;
+  --surface: #ffffff;
+  --surface-sunken: #f3ece1;
+  --border: #e2d8c8;
+  --text: #241f1a;
+  --text-soft: #6b6055;
+  --text-faint: #948779;
+  --accent: #9a5b2c;
+  --accent-soft: #f0e0d0;
+  --supplied: #a99a88;
+  --link: #8a4f24;
+  --danger: #a33a2a;
+
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --greek: 'GFS Didot', 'New Athena Unicode', 'Gentium Plus', var(--serif);
+  --hebrew: 'SBL Hebrew', 'Ezra SIL', 'Taamey Frank CLM', 'Times New Roman', serif;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1613;
+    --surface: #241f1a;
+    --surface-sunken: #14100e;
+    --border: #3a322a;
+    --text: #efe7db;
+    --text-soft: #b3a696;
+    --text-faint: #857a6c;
+    --accent: #d99a5f;
+    --accent-soft: #3a2c1e;
+    --supplied: #7b7062;
+    --link: #e0a86e;
+    --danger: #e08070;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---------------------------------------------------------------- layout */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: calc(var(--safe-top) + 10px) 14px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.searchrow { display: flex; gap: 8px; align-items: center; }
+
+.searchrow input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  font-size: 16px; /* 16px keeps iOS from zooming on focus */
+  font-family: var(--sans);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.searchrow input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.iconbtn {
+  flex: none;
+  padding: 10px 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.iconbtn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hint { margin: 8px 2px 0; font-size: 12.5px; color: var(--text-faint); }
+.hint.error { color: var(--danger); }
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 16px calc(var(--safe-bottom) + 40px);
+}
+
+/* -------------------------------------------------------------- passage */
+
+.passage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.passage-head h1 { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; }
+.passage-head .meta { font-size: 12px; color: var(--text-faint); }
+
+.verse { margin: 0 0 18px; }
+
+.versenum {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  vertical-align: 0.35em;
+  margin-right: 5px;
+  letter-spacing: 0.03em;
+}
+
+.reading { font-family: var(--serif); font-size: 19.5px; line-height: 1.72; }
+
+/* A tapped-through English word. Padding is generous so the tap target
+   clears the 44px guidance without visibly spacing out the prose. */
+.word {
+  display: inline;
+  padding: 2px 0;
+  margin: -2px 0;
+  border: 0;
+  background: none;
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+}
+/* Just enough to read as tappable without turning the page into a dotted grid. */
+.word.tappable {
+  border-bottom: 1px dotted color-mix(in srgb, var(--text-faint) 45%, transparent);
+}
+.word.tappable:active, .word.tappable.active {
+  background: var(--accent-soft);
+  border-bottom-color: transparent;
+}
+/* KJV words with no Hebrew or Greek behind them -- italicised in the printed
+   text, and not tappable here because there is nothing to show. */
+.word.supplied { font-style: italic; color: var(--supplied); }
+
+/* ---------------------------------------------------------- interlinear */
+
+.interlinear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: flex-start;
+}
+.interlinear.rtl { direction: rtl; }
+
+.ilword {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 7px;
+  min-width: 44px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  text-align: center;
+}
+.ilword:active, .ilword.active { background: var(--accent-soft); border-color: var(--accent); }
+
+.ilword .orig { font-size: 21px; line-height: 1.4; }
+.ilword .orig.greek { font-family: var(--greek); }
+.ilword .orig.hebrew { font-family: var(--hebrew); font-size: 23px; }
+.ilword .gloss { font-family: var(--sans); font-size: 11.5px; color: var(--text-soft); direction: ltr; }
+.ilword .code { font-family: var(--sans); font-size: 9.5px; color: var(--text-faint); direction: ltr; letter-spacing: 0.02em; }
+
+.origline {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  background: var(--surface-sunken);
+  border-radius: 10px;
+  font-size: 20px;
+  line-height: 1.85;
+}
+.origline.greek { font-family: var(--greek); }
+.origline.hebrew { font-family: var(--hebrew); direction: rtl; font-size: 22px; }
+
+/* --------------------------------------------------------------- sheets */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.45);
+  animation: fade 0.16s ease-out;
+}
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.28);
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes rise { from { transform: translateY(100%) } to { transform: translateY(0) } }
+
+@media (min-width: 640px) {
+  .sheet { left: 50%; right: auto; width: 640px; transform: translateX(-50%); border-radius: 18px 18px 0 0; }
+  @keyframes rise {
+    from { transform: translate(-50%, 100%) }
+    to { transform: translate(-50%, 0) }
+  }
+}
+
+.sheet-grab {
+  flex: none;
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px calc(var(--safe-bottom) + 28px);
+}
+.sheet-close {
+  flex: none;
+  padding: 6px 10px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.headword { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.headword .lemma { font-size: 27px; line-height: 1.25; }
+.headword .lemma.greek { font-family: var(--greek); }
+.headword .lemma.hebrew { font-family: var(--hebrew); direction: rtl; }
+.headword .translit { font-size: 14px; color: var(--text-soft); font-style: italic; }
+.headword .strongs { font-size: 11.5px; color: var(--text-faint); letter-spacing: 0.04em; }
+
+/* -------------------------------------------------------------- sections */
+
+.section { margin-top: 20px; }
+.section:first-child { margin-top: 4px; }
+.section > h3 {
+  margin: 0 0 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.parse { font-family: var(--serif); font-size: 17px; margin: 0 0 10px; }
+.parse .code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-left: 6px;
+}
+
+.features { display: flex; flex-direction: column; gap: 9px; margin: 0; }
+.feature {
+  padding: 9px 11px;
+  background: var(--surface-sunken);
+  border-radius: 9px;
+  border-left: 2px solid var(--accent);
+}
+.feature .label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.feature .value { font-size: 15px; font-weight: 600; margin-top: 1px; }
+.feature .note { font-size: 13.5px; line-height: 1.55; color: var(--text-soft); margin-top: 5px; }
+
+.note-block {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  margin-bottom: 8px;
+}
+
+.definition { font-size: 15px; line-height: 1.65; }
+.definition .authority {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 5px;
+}
+.definition + .definition { margin-top: 16px; }
+.definition b { font-family: var(--greek); font-weight: 600; }
+
+.reflink {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font: inherit;
+}
+
+.occurrences { display: flex; flex-wrap: wrap; gap: 6px; }
+.occurrences button {
+  padding: 6px 9px;
+  font-size: 12.5px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-soft);
+}
+.occurrences button:active { background: var(--accent-soft); color: var(--accent); }
+
+.muted { color: var(--text-faint); font-size: 13.5px; }
+.center { text-align: center; padding: 32px 12px; }
+
+.spinner {
+  width: 18px; height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: inline-block;
+  vertical-align: -3px;
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+
+/* --------------------------------------------------------- interpretation */
+
+.interpret-intro { font-size: 14px; line-height: 1.6; color: var(--text-soft); margin: 0 0 12px; }
+
+.primary {
+  width: 100%;
+  padding: 13px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 10px;
+}
+.primary:disabled { opacity: 0.55; }
+@media (prefers-color-scheme: dark) { .primary { color: #1a1613; } }
+
+.prose { font-size: 15.5px; line-height: 1.68; }
+.prose h4 { margin: 18px 0 6px; font-size: 14px; letter-spacing: 0.02em; }
+.prose h4:first-child { margin-top: 0; }
+.prose p { margin: 0 0 11px; }
+.prose ul { margin: 0 0 11px; padding-left: 20px; }
+.prose li { margin-bottom: 5px; }
+.prose strong { font-weight: 650; }
+.prose em { font-style: italic; }
+
+.evidence {
+  margin-top: 16px;
+  padding: 11px 13px;
+  background: var(--surface-sunken);
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-faint);
+}
+
+.chapter-nav { display: flex; gap: 8px; margin-top: 26px; }
+.chapter-nav button {
+  flex: 1;
+  padding: 11px;
+  font-size: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-soft);
+}
+.chapter-nav button:disabled { opacity: 0.4; }
+
+.attribution {
+  margin-top: 30px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-faint);
+}

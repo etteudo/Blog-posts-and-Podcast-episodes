@@ -98,6 +98,51 @@ function normalizeStrongs(s) {
   return m[1].toUpperCase() + m[2].padStart(4, '0') + (m[3] || '')
 }
 
+/**
+ * Short glosses keyed by Strong's id, read from the lexicons up front.
+ *
+ * The Greek NT tagging ships an inline English rendering for every word, but
+ * OSHB does not -- without this every Hebrew word in the interlinear would
+ * display an em dash, which defeats the point of the view. Attaching the gloss
+ * at build time keeps it a plain array lookup on the client.
+ */
+const glossary = new Map()
+/** Every id the lexicons actually define, for the homograph resolution below. */
+const lexiconKeys = new Set()
+for (const file of ['stepbible-tbesh.json', 'stepbible-tbesg.json']) {
+  const path = join(CORPORA.lexicon, file)
+  if (!existsSync(path)) continue
+  for (const [key, entry] of Object.entries(JSON.parse(readFileSync(path, 'utf8')))) {
+    const id = normalizeStrongs(key)
+    lexiconKeys.add(id)
+    if (entry.gloss && !glossary.has(id)) glossary.set(id, entry.gloss)
+  }
+}
+
+/**
+ * Resolves a Hebrew word to the lexicon id that actually describes it.
+ *
+ * The lexicons split homographs that share a Strong's number into lettered
+ * entries -- H1254a is "to create", H1254b is "to fatten" -- and the great
+ * majority of common Hebrew words exist *only* in lettered form, so a lookup on
+ * the bare number misses them. OSHB records which one is meant in its lemma
+ * field ("1254 a"), which is what we key on here.
+ *
+ * Without this, 21% of Old Testament words showed no gloss and no definition,
+ * including such ordinary words as בֵּן (son) and עָשָׂה (to do).
+ */
+function resolveHebrewStrongs(base, lemma) {
+  const marked = /(\d+)\s*([a-z])\s*$/.exec(String(lemma || ''))
+  if (marked) {
+    const disambiguated = `H${marked[1].padStart(4, '0')}${marked[2]}`
+    if (lexiconKeys.has(disambiguated)) return disambiguated
+  }
+  if (lexiconKeys.has(base)) return base
+  // Many entries exist only as the "a" variant even where no homograph is split.
+  if (lexiconKeys.has(`${base}a`)) return `${base}a`
+  return base
+}
+
 const concordance = new Map() // strongs -> ["John.3.16", ...]
 function recordOccurrence(strongs, ref) {
   if (!strongs) return
@@ -148,10 +193,13 @@ for (const [id, name, testament] of BOOKS) {
       if (orig) {
         rec.o = orig.text
         rec.w = (orig.words || []).map((w) => {
-          const strongs = (w.strongs || []).map(normalizeStrongs).filter(Boolean)
+          let strongs = (w.strongs || []).map(normalizeStrongs).filter(Boolean)
+          if (language === 'hebrew') {
+            strongs = strongs.map((id) => resolveHebrewStrongs(id, w.lemma))
+          }
           for (const s of strongs) recordOccurrence(s, ref)
           const meta = w.metadata || {}
-          const gloss = meta.gloss || meta.subMeaning || ''
+          const gloss = meta.gloss || meta.subMeaning || glossary.get(strongs[0]) || ''
           return [
             w.position,
             w.text,

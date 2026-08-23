@@ -44,7 +44,16 @@ export async function loadLexiconEntry(strongs: string): Promise<LexiconEntry | 
   const shard = shardOf(strongs)
   if (!shard) return null
   const bucket = await loadJson<Record<string, LexiconEntry>>(`lexicon/${shard}.json`)
-  return bucket[strongs] ?? null
+  if (bucket[strongs]) return bucket[strongs]
+
+  // Fall back across the homograph split, in either direction: an id may arrive
+  // bare from the KJV tagging when the lexicon only defines lettered entries.
+  const base = baseStrongs(strongs)
+  if (bucket[base]) return bucket[base]
+  const lettered = Object.keys(bucket)
+    .filter((key) => baseStrongs(key) === base)
+    .sort()
+  return lettered.length ? bucket[lettered[0]] : null
 }
 
 export async function loadOccurrences(strongs: string): Promise<string[]> {
@@ -95,6 +104,15 @@ export const strongsOf = (joined: string): string[] =>
   joined ? joined.split(',').filter(Boolean) : []
 
 /**
+ * Drops the homograph letter: "H1254a" -> "H1254".
+ *
+ * Old Testament words are tagged with the lexicon's disambiguated id, but the
+ * KJV's own tagging only ever carries the bare number, so any comparison
+ * between the two has to happen on the base.
+ */
+export const baseStrongs = (id: string): string => id.replace(/[a-z]+$/, '')
+
+/**
  * Finds the original-language words behind an English word.
  *
  * The New Testament tagging records explicit word positions, which is exact.
@@ -118,9 +136,9 @@ export function originalWordsFor(record: VerseRecord, englishIndex: number): Ori
     if (found.length) return found
   }
 
-  const ids = new Set(strongsOf(strongs))
+  const ids = new Set(strongsOf(strongs).map(baseStrongs))
   if (!ids.size) return []
-  return words.filter((w) => strongsOf(w[4]).some((id) => ids.has(id)))
+  return words.filter((w) => strongsOf(w[4]).some((id) => ids.has(baseStrongs(id))))
 }
 
 /** The reverse direction: which English words render a given original word. */
@@ -135,10 +153,10 @@ export function englishWordsFor(record: VerseRecord, position: number): number[]
 
   const original = record.w?.find((w) => w[0] === position)
   if (!original) return []
-  const ids = new Set(strongsOf(original[4]))
+  const ids = new Set(strongsOf(original[4]).map(baseStrongs))
   if (!ids.size) return []
   return words
     .map((w, i) => [w, i] as const)
-    .filter(([w]) => strongsOf(w[1]).some((id) => ids.has(id)))
+    .filter(([w]) => strongsOf(w[1]).some((id) => ids.has(baseStrongs(id))))
     .map(([, i]) => i)
 }

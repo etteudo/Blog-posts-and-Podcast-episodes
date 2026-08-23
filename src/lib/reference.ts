@@ -67,11 +67,28 @@ export function formatOsis(osis: string): string {
   return verse ? `${bookName(book)} ${chapter}:${verse}` : `${bookName(book)} ${chapter}`
 }
 
+/**
+ * "John.3.16", and also "John.3.16-18" as written into the URL hash by the app
+ * itself -- so a shared link to a range reopens as that range.
+ */
 export function parseOsis(osis: string): PassageRef | null {
-  const [book, chapter, verse] = osis.split('.')
+  const [book, chapter, verses] = osis.split('.')
   if (!book || !chapter) return null
   const id = resolveBook(book)
   if (!id) return null
-  const v = verse ? Number(verse) : undefined
-  return { book: id, bookName: bookName(id), chapter: Number(chapter), startVerse: v, endVerse: v }
+  const chapterNumber = Number(chapter)
+  if (!Number.isFinite(chapterNumber) || chapterNumber < 1) return null
+
+  let startVerse: number | undefined
+  let endVerse: number | undefined
+  if (verses) {
+    const [from, to] = verses.split(/[-–—]/)
+    const start = Number(from)
+    if (!Number.isFinite(start)) return null
+    startVerse = start
+    const end = to ? Number(to) : start
+    endVerse = Number.isFinite(end) ? end : start
+  }
+
+  return { book: id, bookName: bookName(id), chapter: chapterNumber, startVerse, endVerse }
 }
