@@ -33,7 +33,7 @@ interface PassageEvidence {
   truncated: boolean
 }
 
-const SYSTEM = `You explain Bible passages to a thoughtful reader who does not know Greek or Hebrew.
+export const SYSTEM = `You explain Bible passages to a thoughtful reader who does not know Greek or Hebrew.
 
 You will be given a passage in English (KJV) and in its original language, and a
 dossier of evidence the application has already looked up: for each
@@ -102,7 +102,7 @@ that carries emphasis, a supplied word with nothing behind it.
 Write plainly and without padding. Do not open by restating the question.
 Aim for something a reader can finish in two or three minutes.`
 
-function buildPrompt(evidence: PassageEvidence): string {
+export function buildPrompt(evidence: PassageEvidence): string {
   const language = evidence.language === 'greek' ? 'Greek' : 'Hebrew/Aramaic'
 
   const text = evidence.verses

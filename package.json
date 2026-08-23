@@ -7,10 +7,12 @@
   "scripts": {
     "data:fetch": "npm --prefix data-src install --no-save",
     "data:build": "node scripts/build-data.mjs",
+    "icons:build": "node scripts/build-icons.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.api.json",
+    "verify": "npm run typecheck && tsx scripts/verify-morphology.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",
