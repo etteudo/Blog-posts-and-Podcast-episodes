@@ -1,0 +1,11 @@
+{
+  "name": "berean-data-src",
+  "private": true,
+  "description": "Build-time only. Holds the upstream scripture/lexicon corpora used by scripts/build-data.mjs. Never shipped to the client.",
+  "dependencies": {
+    "@metaxia/scriptures-source-crosswire-kjv": "2.0.1",
+    "@metaxia/scriptures-source-openscriptures-ohb": "2.0.0",
+    "@metaxia/scriptures-source-stepbible-tagnt-tr": "2.0.0",
+    "@metaxia/scriptures-source-stepbible-lexicon": "2.0.1"
+  }
+}
