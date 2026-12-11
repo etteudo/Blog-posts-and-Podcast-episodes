@@ -9,3 +9,6 @@ dev-dist/
 .env
 .env.*
 !.env.example
+
+# Plugin-generated audit files (regenerate on every commit)
+vault/
